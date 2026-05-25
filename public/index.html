@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>渗流与管涌破坏模拟</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: white;
+            padding: 25px;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        .header p {
+            opacity: 0.8;
+            font-size: 14px;
+        }
+        .main-content {
+            display: flex;
+            padding: 20px;
+            gap: 20px;
+        }
+        .canvas-container {
+            flex: 1;
+            background: #f5f7fa;
+            border-radius: 12px;
+            padding: 15px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            border-radius: 8px;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F7FA 50%, #d4a574 100%);
+        }
+        .control-panel {
+            width: 320px;
+            background: #f5f7fa;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .control-group {
+            margin-bottom: 20px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+        .value-display {
+            text-align: right;
+            font-size: 16px;
+            font-weight: bold;
+            color: #667eea;
+            margin-top: 5px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        button {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+        .status-panel {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 13px;
+        }
+        .status-item:last-child {
+            margin-bottom: 0;
+        }
+        .status-label {
+            color: #666;
+        }
+        .status-value {
+            font-weight: bold;
+            color: #333;
+        }
+        .risk-high {
+            color: #f5576c;
+        }
+        .risk-medium {
+            color: #ffa726;
+        }
+        .risk-low {
+            color: #66bb6a;
+        }
+        .control-select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            background: white;
+        }
+        .legend {
+            margin-top: 15px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+        }
+        .legend-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏞️ 渗流与管涌破坏模拟</h1>
+            <p>实时模拟堤防在渗流作用下的管涌破坏过程</p>
+        </div>
+        <div class="main-content">
+            <div class="canvas-container">
+                <canvas id="simulationCanvas" width="700" height="400"></canvas>
+            </div>
+            <div class="control-panel">
+                <div class="control-group">
+                    <label>上游水位 (m)</label>
+                    <input type="range" id="upstreamLevel" min="5" max="15" value="10" step="0.5">
+                    <div class="value-display" id="upstreamValue">10.0 m</div>
+                </div>
+                <div class="control-group">
+                    <label>下游水位 (m)</label>
+                    <input type="range" id="downstreamLevel" min="1" max="8" value="3" step="0.5">
+                    <div class="value-display" id="downstreamValue">3.0 m</div>
+                </div>
+                <div class="control-group">
+                    <label>渗透系数 (m/s × 10⁻⁵)</label>
+                    <input type="range" id="permeability" min="0.1" max="10" value="1" step="0.1">
+                    <div class="value-display" id="permeabilityValue">1.0 × 10⁻⁵ m/s</div>
+                </div>
+                <div class="control-group">
+                    <label>显示模式</label>
+                    <select id="displayMode" class="control-select">
+                        <option value="normal">常规视图</option>
+                        <option value="porosity">孔隙率分布</option>
+                        <option value="gradient">梯度分布</option>
+                        <option value="head">水头分布</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>
+                        <input type="checkbox" id="useAdaptiveGrid" checked>
+                        启用自适应网格细化
+                    </label>
+                </div>
+                <div class="btn-group">
+                    <button class="btn-primary" id="startBtn">开始模拟</button>
+                    <button class="btn-danger" id="resetBtn">重置</button>
+                </div>
+                <div class="btn-group">
+                    <button class="btn-primary" id="saveBtn" style="flex: 2;">保存快照</button>
+                </div>
+                <div class="status-panel">
+                    <div class="status-item">
+                        <span class="status-label">水位差:</span>
+                        <span class="status-value" id="deltaH">7.0 m</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">水力梯度:</span>
+                        <span class="status-value" id="gradient">0.14</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">平均孔隙率:</span>
+                        <span class="status-value" id="avgPorosity">0.350</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">累计侵蚀量:</span>
+                        <span class="status-value" id="totalErosion">0.0000</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">网格节点数:</span>
+                        <span class="status-value" id="nodeCount">-</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">细化比例:</span>
+                        <span class="status-value" id="refineRatio">-</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">临界梯度:</span>
+                        <span class="status-value">0.80</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">管涌风险:</span>
+                        <span class="status-value risk-low" id="pipingRisk">低</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">破坏进度:</span>
+                        <span class="status-value" id="progress">0%</span>
+                    </div>
+                </div>
+                <div class="legend">
+                    <div class="legend-title">图例说明</div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #8B4513;"></div>
+                        <span>堤防土体</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #4169E1;"></div>
+                        <span>水体</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #FF6B6B;"></div>
+                        <span>管涌通道</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #FFD700;"></div>
+                        <span>渗流方向</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let upstreamLevel = 10;
+        let downstreamLevel = 3;
+        let permeability = 1;
+        let isSimulating = false;
+        let animationId = null;
+        let pipingProgress = 0;
+        let isPipingPenetrated = false;
+        let currentParamId = null;
+        let particleSystem = [];
+        let pipingChannel = [];
+        
+        let currentHead = [];
+        let currentPorosity = [];
+        let currentGradient = [];
+        let currentPipingStatus = [];
+        let totalErosion = 0;
+        let useParallelMode = true;
+        
+        const nx = 100;
+        const nz = 40;
+        const channelGridSize = 200;
+        const criticalGradient = 0.8;
+        
+        function initSimulationState() {
+            currentPorosity = [];
+            currentHead = [];
+            currentGradient = [];
+            for (let i = 0; i < nz; i++) {
+                currentPorosity[i] = [];
+                currentHead[i] = [];
+                currentGradient[i] = [];
+                for (let j = 0; j < nx; j++) {
+                    currentPorosity[i][j] = 0.35;
+                    currentHead[i][j] = 0;
+                    currentGradient[i][j] = 0;
+                }
+            }
+            totalErosion = 0;
+        }
+        
+        function init() {
+            initSimulationState();
+            setupEventListeners();
+            drawLevee();
+        }
+        
+        function setupEventListeners() {
+            const upstreamSlider = document.getElementById('upstreamLevel');
+            const downstreamSlider = document.getElementById('downstreamLevel');
+            const permeabilitySlider = document.getElementById('permeability');
+            const displayMode = document.getElementById('displayMode');
+            
+            upstreamSlider.addEventListener('input', (e) => {
+                upstreamLevel = parseFloat(e.target.value);
+                document.getElementById('upstreamValue').textContent = upstreamLevel.toFixed(1) + ' m';
+                updateStatus();
+                if (!isSimulating) drawLevee();
+            });
+            
+            downstreamSlider.addEventListener('input', (e) => {
+                downstreamLevel = parseFloat(e.target.value);
+                document.getElementById('downstreamValue').textContent = downstreamLevel.toFixed(1) + ' m';
+                updateStatus();
+                if (!isSimulating) drawLevee();
+            });
+            
+            permeabilitySlider.addEventListener('input', (e) => {
+                permeability = parseFloat(e.target.value);
+                document.getElementById('permeabilityValue').textContent = permeability.toFixed(1) + ' × 10⁻⁵ m/s';
+                updateStatus();
+            });
+            
+            if (displayMode) {
+                displayMode.addEventListener('change', (e) => {
+                    if (!isSimulating) drawLevee();
+                });
+            }
+            
+            const adaptiveGridCheck = document.getElementById('useAdaptiveGrid');
+            if (adaptiveGridCheck) {
+                adaptiveGridCheck.addEventListener('change', (e) => {
+                    useAdaptiveGrid = e.target.checked;
+                });
+            }
+            
+            document.getElementById('startBtn').addEventListener('click', toggleSimulation);
+            document.getElementById('resetBtn').addEventListener('click', resetSimulation);
+            document.getElementById('saveBtn').addEventListener('click', saveSnapshot);
+        }
+        
+        let lastGridStats = null;
+        
+        function updateStatus() {
+            const deltaH = upstreamLevel - downstreamLevel;
+            const avgGradient = currentGradient.length > 0 
+                ? currentGradient.flat().reduce((a, b) => a + b, 0) / (nx * nz)
+                : deltaH / nx;
+            
+            const avgPorosity = currentPorosity.length > 0
+                ? currentPorosity.flat().reduce((a, b) => a + b, 0) / (nx * nz)
+                : 0.35;
+            
+            const riskRatio = avgGradient / criticalGradient;
+            
+            document.getElementById('deltaH').textContent = deltaH.toFixed(1) + ' m';
+            document.getElementById('gradient').textContent = avgGradient.toFixed(3);
+            
+            const porosityEl = document.getElementById('avgPorosity');
+            if (porosityEl) {
+                porosityEl.textContent = avgPorosity.toFixed(3);
+            }
+            
+            const erosionEl = document.getElementById('totalErosion');
+            if (erosionEl) {
+                erosionEl.textContent = totalErosion.toFixed(4);
+            }
+            
+            const nodeCountEl = document.getElementById('nodeCount');
+            const refineRatioEl = document.getElementById('refineRatio');
+            if (nodeCountEl && refineRatioEl && lastGridStats) {
+                nodeCountEl.textContent = lastGridStats.totalNodes;
+                refineRatioEl.textContent = lastGridStats.refinementRatio.toFixed(2) + 'x';
+            }
+            
+            const riskEl = document.getElementById('pipingRisk');
+            if (riskRatio < 0.3) {
+                riskEl.textContent = '低';
+                riskEl.className = 'status-value risk-low';
+            } else if (riskRatio < 0.7) {
+                riskEl.textContent = '中';
+                riskEl.className = 'status-value risk-medium';
+            } else {
+                riskEl.textContent = '高';
+                riskEl.className = 'status-value risk-high';
+            }
+        }
+        
+        function drawLevee() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const groundY = 300;
+            const leveeLeft = 50;
+            const leveeRight = 650;
+            const leveeTop = 150;
+            const leveeWidth = leveeRight - leveeLeft;
+            const leveeHeight = groundY - leveeTop;
+            
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, canvas.width, groundY);
+            
+            ctx.fillStyle = '#d4a574';
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+            
+            ctx.fillStyle = '#8B4513';
+            ctx.beginPath();
+            ctx.moveTo(leveeLeft - 80, groundY);
+            ctx.lineTo(leveeLeft, leveeTop);
+            ctx.lineTo(leveeRight, leveeTop);
+            ctx.lineTo(leveeRight + 80, groundY);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.strokeStyle = '#654321';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            const upstreamWaterHeight = (upstreamLevel / 15) * leveeHeight;
+            const downstreamWaterHeight = (downstreamLevel / 15) * leveeHeight;
+            
+            ctx.fillStyle = 'rgba(65, 105, 225, 0.7)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY - upstreamWaterHeight);
+            ctx.lineTo(leveeLeft - 80, groundY - upstreamWaterHeight);
+            ctx.lineTo(leveeLeft - 80, groundY);
+            ctx.lineTo(0, groundY);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.moveTo(leveeRight + 80, groundY - downstreamWaterHeight);
+            ctx.lineTo(canvas.width, groundY - downstreamWaterHeight);
+            ctx.lineTo(canvas.width, groundY);
+            ctx.lineTo(leveeRight + 80, groundY);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.fillStyle = '#333';
+            ctx.font = '14px Microsoft YaHei';
+            ctx.fillText('上游', 20, groundY - upstreamWaterHeight - 10);
+            ctx.fillText('下游', 620, groundY - downstreamWaterHeight - 10);
+            
+            drawPipingChannel();
+        }
+        
+        function drawPipingChannel() {
+            if (pipingProgress <= 0) return;
+            
+            const groundY = 300;
+            const leveeLeft = 50;
+            const leveeRight = 650;
+            
+            const maxProgress = isPipingPenetrated ? 1 : pipingProgress;
+            const channelLength = (leveeRight - leveeLeft) * Math.min(maxProgress, 1);
+            const channelY = groundY - 20;
+            
+            const maxChannelWidth = isPipingPenetrated ? 25 : 15 + pipingProgress * 10;
+            const maxChannelHeight = isPipingPenetrated ? 15 : 10 + pipingProgress * 5;
+            
+            ctx.fillStyle = '#FF6B6B';
+            ctx.beginPath();
+            ctx.ellipse(leveeLeft, channelY, maxChannelWidth, maxChannelHeight, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            if (pipingProgress > 0.3) {
+                ctx.fillStyle = '#FF8888';
+                ctx.beginPath();
+                ctx.moveTo(leveeLeft, channelY - 5);
+                ctx.lineTo(leveeLeft + channelLength * 0.7, channelY - 3);
+                ctx.lineTo(leveeLeft + channelLength, channelY);
+                ctx.lineTo(leveeLeft + channelLength, channelY + 3);
+                ctx.lineTo(leveeLeft + channelLength * 0.7, channelY + 3);
+                ctx.lineTo(leveeLeft, channelY + 5);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            if (pipingProgress > 0.6 && !isPipingPenetrated) {
+                const collapseY = 150 + (pipingProgress - 0.6) * 250;
+                ctx.fillStyle = '#8B0000';
+                ctx.beginPath();
+                ctx.moveTo(leveeLeft + channelLength - 20, 150);
+                ctx.lineTo(leveeLeft + channelLength, collapseY);
+                ctx.lineTo(leveeLeft + channelLength + 20, 150);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            if (isPipingPenetrated) {
+                ctx.fillStyle = '#8B0000';
+                ctx.beginPath();
+                ctx.ellipse(leveeRight, channelY, 20, 12, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#FF4444';
+                ctx.beginPath();
+                ctx.moveTo(leveeLeft, channelY);
+                ctx.lineTo(leveeRight, channelY - 2);
+                ctx.lineTo(leveeRight, channelY + 2);
+                ctx.lineTo(leveeLeft, channelY + 4);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+        
+        function applyBoundaryConditions(field, h1, h2, type = 'head') {
+            const result = JSON.parse(JSON.stringify(field));
+            for (let z = 0; z < nz; z++) {
+                result[z][0] = type === 'head' ? h1 : 0;
+                result[z][nx - 1] = type === 'head' ? h2 : 0;
+            }
+            for (let x = 0; x < nx; x++) {
+                if (x > 0 && x < nx - 1) {
+                    result[0][x] = result[1][x];
+                    result[nz - 1][x] = result[nz - 2][x];
+                }
+            }
+            return result;
+        }
+        
+        function applyVelocityBoundaryConditions(velocity) {
+            const result = {
+                x: JSON.parse(JSON.stringify(velocity.x)),
+                z: JSON.parse(JSON.stringify(velocity.z))
+            };
+            for (let z = 0; z < nz; z++) {
+                result.x[z][0] = 0;
+                result.z[z][0] = 0;
+                result.x[z][nx - 1] = 0;
+                result.z[z][nx - 1] = 0;
+            }
+            for (let x = 0; x < nx; x++) {
+                result.x[0][x] = 0;
+                result.z[0][x] = 0;
+                result.x[nz - 1][x] = 0;
+                result.z[nz - 1][x] = 0;
+            }
+            return result;
+        }
+        
+        function enforceMassConservation(velocity, deltaH, permeability) {
+            let totalInflow = 0;
+            let totalOutflow = 0;
+            for (let z = 0; z < nz; z++) {
+                const inletV = -permeability * deltaH / nx;
+                totalInflow += Math.abs(inletV);
+                totalOutflow += Math.abs(velocity.x[z][nx - 1]);
+            }
+            if (totalOutflow > 0 && Math.abs(totalInflow - totalOutflow) / totalInflow > 0.01) {
+                const correctionFactor = totalInflow / totalOutflow;
+                for (let z = 0; z < nz; z++) {
+                    for (let x = 0; x < nx; x++) {
+                        velocity.x[z][x] *= correctionFactor;
+                    }
+                }
+            }
+            return velocity;
+        }
+        
+        function calculateHeadField() {
+            const deltaH = upstreamLevel - downstreamLevel;
+            const head = [];
+            const pressure = [];
+            const gradient = [];
+            const minDeltaH = 0.01;
+            
+            for (let i = 0; i < nz; i++) {
+                head[i] = [];
+                pressure[i] = [];
+                gradient[i] = [];
+                
+                for (let j = 0; j < nx; j++) {
+                    const xRatio = j / (nx - 1);
+                    const localPorosity = currentPorosity[i]?.[j] || 0.35;
+                    const porosityFactor = Math.pow(localPorosity / 0.35, 2);
+                    const headCorrection = 1 - porosityFactor * 0.1 * Math.sin(Math.PI * xRatio);
+                    
+                    let h = Math.abs(deltaH) > minDeltaH 
+                        ? upstreamLevel - deltaH * xRatio * headCorrection
+                        : (upstreamLevel + downstreamLevel) / 2;
+                    h = Math.max(h, downstreamLevel);
+                    
+                    head[i][j] = h;
+                    pressure[i][j] = h * 9.81;
+                    
+                    if (j < nx - 1) {
+                        const nextRatio = (j + 1) / (nx - 1);
+                        const nextHeadCorr = 1 - porosityFactor * 0.1 * Math.sin(Math.PI * nextRatio);
+                        const nextHead = Math.abs(deltaH) > minDeltaH 
+                            ? upstreamLevel - deltaH * nextRatio * nextHeadCorr
+                            : h;
+                        gradient[i][j] = Math.abs((h - nextHead));
+                    } else {
+                        gradient[i][j] = gradient[i][j - 1] || 0;
+                    }
+                }
+            }
+            
+            const correctedHead = applyBoundaryConditions(head, upstreamLevel, downstreamLevel, 'head');
+            const correctedPressure = correctedHead.map(row => row.map(h => h * 9.81));
+            
+            return { head: correctedHead, pressure: correctedPressure, gradient, deltaH };
+        }
+        
+        function calculateVelocityField(head, basePermeability, deltaH) {
+            const velocity = { x: [], z: [] };
+            
+            for (let i = 0; i < nz; i++) {
+                velocity.x[i] = [];
+                velocity.z[i] = [];
+                
+                for (let j = 0; j < nx; j++) {
+                    const localPorosity = currentPorosity[i]?.[j] || 0.35;
+                    const kFactor = Math.pow(localPorosity / 0.35, 3);
+                    const k = basePermeability * kFactor;
+                    
+                    let vx = 0;
+                    let vz = 0;
+                    
+                    if (j > 0 && j < nx - 1) {
+                        const gradX = (head[i][j + 1] - head[i][j - 1]) / 2;
+                        vx = -k * gradX;
+                    }
+                    
+                    if (i > 0 && i < nz - 1) {
+                        const gradZ = (head[i + 1][j] - head[i - 1][j]) / 2;
+                        vz = -k * gradZ;
+                    }
+                    
+                    velocity.x[i][j] = vx;
+                    velocity.z[i][j] = vz;
+                }
+            }
+            
+            let correctedVelocity = applyVelocityBoundaryConditions(velocity);
+            if (Math.abs(deltaH) > 0.01) {
+                correctedVelocity = enforceMassConservation(correctedVelocity, deltaH, basePermeability);
+            }
+            
+            return correctedVelocity;
+        }
+        
+        function updatePipingAndPorosity(gradient, dt = 0.1) {
+            const newPorosity = JSON.parse(JSON.stringify(currentPorosity));
+            const pipingStatus = [];
+            let erosion = 0;
+            
+            for (let i = 0; i < nz; i++) {
+                pipingStatus[i] = [];
+                
+                for (let j = 0; j < nx; j++) {
+                    const localGradient = gradient[i][j];
+                    const excessGradient = Math.max(0, localGradient - criticalGradient * 0.6);
+                    
+                    if (excessGradient > 0) {
+                        const erosionRate = 0.01 * excessGradient * (localGradient / criticalGradient);
+                        newPorosity[i][j] = Math.min(0.8, newPorosity[i][j] + erosionRate * dt);
+                        erosion += (newPorosity[i][j] - currentPorosity[i][j]);
+                    }
+                    
+                    pipingStatus[i][j] = {
+                        isEroding: localGradient > criticalGradient * 0.6,
+                        riskLevel: Math.min(1, localGradient / criticalGradient),
+                        excessGradient: excessGradient
+                    };
+                }
+            }
+            
+            return {
+                newPorosity,
+                pipingStatus,
+                erosion
+            };
+        }
+        
+        function calculateSeepage() {
+            const seepage = calculateHeadField();
+            const velocity = calculateVelocityField(seepage.head, permeability, seepage.deltaH);
+            const piping = updatePipingAndPorosity(seepage.gradient);
+            
+            currentHead = seepage.head;
+            currentGradient = seepage.gradient;
+            currentPorosity = piping.newPorosity;
+            currentPipingStatus = piping.pipingStatus;
+            totalErosion += piping.erosion;
+            
+            return {
+                pressure: seepage.pressure,
+                velocity,
+                deltaH: seepage.deltaH,
+                head: seepage.head,
+                gradient: seepage.gradient,
+                porosity: piping.newPorosity,
+                pipingStatus: piping.pipingStatus
+            };
+        }
+        
+        function initParticles() {
+            particleSystem = [];
+            for (let i = 0; i < 100; i++) {
+                particleSystem.push({
+                    x: Math.random() * 600 + 50,
+                    y: Math.random() * 130 + 160,
+                    vx: 0,
+                    vy: 0
+                });
+            }
+        }
+        
+        function updateParticles() {
+            const seepage = calculateSeepage();
+            
+            particleSystem.forEach((p, i) => {
+                const gridX = Math.floor((p.x - 50) / 6);
+                const gridZ = Math.floor((p.y - 150) / 3.75);
+                
+                if (gridX >= 0 && gridX < nx && gridZ >= 0 && gridZ < nz) {
+                    p.vx = -seepage.velocity.x[gridZ][gridX] * 100;
+                    p.vy = seepage.velocity.z[gridZ][gridX] * 60;
+                }
+                
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                if (p.x > 650 || p.y > 290) {
+                    p.x = 50 + Math.random() * 100;
+                    p.y = 160 + Math.random() * 100;
+                }
+                if (p.y < 155) p.y = 155;
+            });
+        }
+        
+        function drawParticles() {
+            ctx.fillStyle = '#FFD700';
+            particleSystem.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+        
+        async function fetchAdaptiveGridData() {
+            try {
+                const response = await fetch('/api/parallel-step', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        upstream_level: upstreamLevel,
+                        downstream_level: downstreamLevel,
+                        permeability: permeability
+                    })
+                });
+                const data = await response.json();
+                if (data.gridStats) {
+                    lastGridStats = data.gridStats;
+                }
+                return data;
+            } catch (e) {
+                return null;
+            }
+        }
+        
+        function animate() {
+            if (!isSimulating) return;
+            
+            const seepage = calculateSeepage();
+            const gradient = seepage.deltaH / 50;
+            
+            if (!isPipingPenetrated && gradient > criticalGradient * 0.5) {
+                pipingProgress += 0.002 * (gradient / criticalGradient);
+            }
+            
+            if (pipingProgress >= 1 && !isPipingPenetrated) {
+                isPipingPenetrated = true;
+                pipingProgress = 1;
+            }
+            
+            document.getElementById('progress').textContent = Math.round(pipingProgress * 100) + '%';
+            
+            if (seepage.deltaH > 0.01) {
+                updateParticles();
+            }
+            drawLevee();
+            if (seepage.deltaH > 0.01) {
+                drawParticles();
+            }
+            
+            updateStatus();
+            
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        async function toggleSimulation() {
+            if (isSimulating) {
+                isSimulating = false;
+                document.getElementById('startBtn').textContent = '开始模拟';
+                if (animationId) cancelAnimationFrame(animationId);
+            } else {
+                isSimulating = true;
+                document.getElementById('startBtn').textContent = '暂停';
+                initParticles();
+                
+                try {
+                    const response = await fetch('/api/params', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            upstream_level: upstreamLevel,
+                            downstream_level: downstreamLevel,
+                            permeability: permeability
+                        })
+                    });
+                    const data = await response.json();
+                    currentParamId = data.id;
+                } catch (e) {
+                    console.log('保存参数失败:', e);
+                }
+                
+                animate();
+            }
+        }
+        
+        function resetSimulation() {
+            isSimulating = false;
+            document.getElementById('startBtn').textContent = '开始模拟';
+            if (animationId) cancelAnimationFrame(animationId);
+            pipingProgress = 0;
+            isPipingPenetrated = false;
+            initSimulationState();
+            document.getElementById('progress').textContent = '0%';
+            particleSystem = [];
+            drawLevee();
+        }
+        
+        async function resetBackendState() {
+            try {
+                await fetch('/api/reset-simulation', { method: 'POST' });
+            } catch (e) {
+                console.log('后端状态重置失败:', e);
+            }
+        }
+        
+        function calculateChannelGrid() {
+            const channelData = [];
+            const leveeLeft = 50;
+            const leveeRight = 650;
+            const channelY = 280;
+            
+            for (let i = 0; i < channelGridSize; i++) {
+                const xRatio = i / (channelGridSize - 1);
+                const x = leveeLeft + xRatio * (leveeRight - leveeLeft);
+                const channelProgress = xRatio;
+                
+                let channelWidth = 0;
+                let channelDepth = 0;
+                let isChannel = false;
+                
+                if (pipingProgress > 0 && channelProgress <= pipingProgress) {
+                    isChannel = true;
+                    const localProgress = channelProgress / pipingProgress;
+                    channelWidth = 3 + 12 * Math.sin(localProgress * Math.PI);
+                    channelDepth = 2 + 8 * Math.sin(localProgress * Math.PI);
+                }
+                
+                channelData.push({
+                    x: x,
+                    y: channelY,
+                    isChannel: isChannel,
+                    width: channelWidth,
+                    depth: channelDepth,
+                    progress: channelProgress
+                });
+            }
+            
+            return channelData;
+        }
+        
+        async function saveSnapshot() {
+            if (!currentParamId) {
+                alert('请先开始模拟！');
+                return;
+            }
+            
+            const seepage = calculateSeepage();
+            const channelGrid = calculateChannelGrid();
+            
+            try {
+                await fetch('/api/snapshots', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        param_id: currentParamId,
+                        pressure_field: seepage.pressure,
+                        velocity_field: seepage.velocity,
+                        piping_progress: pipingProgress,
+                        is_penetrated: isPipingPenetrated,
+                        channel_grid: channelGrid,
+                        head_field: currentHead,
+                        porosity_field: currentPorosity,
+                        gradient_field: currentGradient,
+                        piping_status: currentPipingStatus,
+                        total_erosion: totalErosion
+                    })
+                });
+                alert('快照保存成功！');
+            } catch (e) {
+                console.log('保存快照失败:', e);
+                alert('保存失败！');
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>

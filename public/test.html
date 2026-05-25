@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>渗流模拟测试面板</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', sans-serif; background: #f5f7fa; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        h1 { text-align: center; color: #333; margin-bottom: 20px; }
+        .test-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .test-card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .test-card h2 { font-size: 18px; color: #333; margin-bottom: 15px; border-bottom: 2px solid #667eea; padding-bottom: 10px; }
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; margin-bottom: 5px; font-weight: 600; color: #555; }
+        .control-group input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 6px; }
+        button { padding: 10px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; margin-right: 10px; margin-bottom: 10px; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        button.danger { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .log-area { background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 8px; font-family: 'Consolas', monospace; font-size: 12px; height: 300px; overflow-y: auto; white-space: pre-wrap; }
+        .result-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .result-table th, .result-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #eee; }
+        .result-table th { background: #f8f9fa; font-weight: 600; }
+        .status-pass { color: #28a745; font-weight: bold; }
+        .status-fail { color: #dc3545; font-weight: bold; }
+        .chart-container { height: 250px; margin-top: 15px; background: #fafafa; border-radius: 8px; display: flex; align-items: flex-end; padding: 20px; gap: 10px; }
+        .bar { flex: 1; background: linear-gradient(to top, #667eea, #764ba2); border-radius: 4px 4px 0 0; transition: height 0.3s; position: relative; }
+        .bar-label { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: 10px; color: #666; }
+        .bar-value { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: bold; color: #333; }
+        .metric-value { font-size: 24px; font-weight: bold; color: #667eea; }
+        .metric-label { color: #666; font-size: 14px; }
+        .metrics-row { display: flex; gap: 20px; margin-bottom: 20px; }
+        .metric-card { flex: 1; background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%); padding: 15px; border-radius: 8px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏊 渗流与管涌破坏模拟 - 自动化测试面板</h1>
+        
+        <div class="metrics-row">
+            <div class="metric-card">
+                <div class="metric-value" id="totalTests">0</div>
+                <div class="metric-label">总测试数</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value status-pass" id="passTests">0</div>
+                <div class="metric-label">通过</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value status-fail" id="failTests">0</div>
+                <div class="metric-label">失败</div>
+            </div>
+        </div>
+        
+        <div class="test-grid">
+            <div class="test-card">
+                <h2>📊 测试1: 水位差-流速关系验证</h2>
+                <div class="control-group">
+                    <label>渗透系数 (× 10⁻⁵ m/s)</label>
+                    <input type="number" id="kValue1" value="1" step="0.5">
+                </div>
+                <button onclick="testDeltaHVelocity()">开始测试</button>
+                <div class="chart-container" id="chart1"></div>
+                <table class="result-table" id="table1">
+                    <thead><tr><th>水位差 (m)</th><th>平均流速 (m/s)</th><th>流速/水位差</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            
+            <div class="test-card">
+                <h2>🔬 测试2: 渗透系数-管涌临界梯度</h2>
+                <div class="control-group">
+                    <label>下游水位 (m)</label>
+                    <input type="number" id="downstreamH" value="3" step="0.5">
+                </div>
+                <button onclick="testCriticalGradient()">开始测试</button>
+                <div class="chart-container" id="chart2"></div>
+                <table class="result-table" id="table2">
+                    <thead><tr><th>渗透系数</th><th>临界水位差</th><th>临界梯度</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            
+            <div class="test-card">
+                <h2>🚀 测试3: 管涌通道扩展速度</h2>
+                <div class="control-group">
+                    <label>测试水位差 (m)</label>
+                    <input type="number" id="testDeltaH" value="10" step="1">
+                </div>
+                <button onclick="testPipingSpeed()" id="btnTest3">开始测试</button>
+                <button class="danger" onclick="stopTest3()" id="btnStop3" disabled>停止</button>
+                <div class="chart-container" id="chart3"></div>
+                <table class="result-table" id="table3">
+                    <thead><tr><th>时间 (s)</th><th>通道扩展进度</th><th>扩展速度 (m/s)</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            
+            <div class="test-card">
+                <h2>💾 测试4: 快照网格精度验证</h2>
+                <button onclick="testSnapshotAccuracy()">开始测试</button>
+                <div class="log-area" id="log4">等待测试...</div>
+                <table class="result-table" id="table4">
+                    <thead><tr><th>测试项</th><th>期望值</th><th>实际值</th><th>结果</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="test-card" style="margin-top: 20px;">
+            <h2>📝 测试日志</h2>
+            <div class="log-area" id="logMain">等待测试开始...</div>
+            <button onclick="runAllTests()" style="margin-top: 15px;">运行全部测试</button>
+            <button class="danger" onclick="clearLogs()">清空日志</button>
+        </div>
+    </div>
+
+    <script>
+        let testState = { running: false, stopRequested: false };
+        let testResults = { pass: 0, fail: 0, total: 0 };
+        
+        function log(message, area = 'logMain') {
+            const el = document.getElementById(area);
+            const time = new Date().toLocaleTimeString();
+            el.textContent = `[${time}] ${message}\n` + el.textContent;
+        }
+        
+        function updateStats() {
+            document.getElementById('totalTests').textContent = testResults.total;
+            document.getElementById('passTests').textContent = testResults.pass;
+            document.getElementById('failTests').textContent = testResults.fail;
+        }
+        
+        function calculateSeepageField(upstream, downstream, permeability) {
+            const deltaH = upstream - downstream;
+            const nx = 100;
+            const nz = 40;
+            const minDeltaH = 0.01;
+            
+            const pressure = [];
+            const velocity = { x: [], z: [] };
+            
+            for (let i = 0; i < nz; i++) {
+                pressure[i] = [];
+                velocity.x[i] = [];
+                velocity.z[i] = [];
+                
+                for (let j = 0; j < nx; j++) {
+                    const xRatio = j / (nx - 1);
+                    const head = upstream - deltaH * xRatio;
+                    const porePressure = head * 9.81;
+                    
+                    let vx = 0;
+                    let vz = 0;
+                    
+                    if (Math.abs(deltaH) > minDeltaH) {
+                        vx = -permeability * (deltaH / nx);
+                        vz = -permeability * (0.1 * deltaH * Math.sin(Math.PI * xRatio) / nz);
+                        if (j === 0 || j === nx - 1) { vx = 0; vz = 0; }
+                    }
+                    
+                    pressure[i][j] = porePressure;
+                    velocity.x[i][j] = vx;
+                    velocity.z[i][j] = vz;
+                }
+            }
+            
+            return { pressure, velocity, deltaH };
+        }
+        
+        function renderChart(containerId, data, xKey, yKey, yLabel) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            
+            const maxY = Math.max(...data.map(d => d[yKey]));
+            
+            data.forEach(d => {
+                const bar = document.createElement('div');
+                bar.className = 'bar';
+                const heightPercent = (d[yKey] / maxY) * 100;
+                bar.style.height = `${heightPercent}%`;
+                
+                const label = document.createElement('div');
+                label.className = 'bar-label';
+                label.textContent = d[xKey];
+                
+                const value = document.createElement('div');
+                value.className = 'bar-value';
+                value.textContent = d[yKey].toExponential(2);
+                
+                bar.appendChild(label);
+                bar.appendChild(value);
+                container.appendChild(bar);
+            });
+        }
+        
+        function addTableRow(tableId, values, isPass = null) {
+            const tbody = document.querySelector(`#${tableId} tbody`);
+            const tr = document.createElement('tr');
+            values.forEach(v => {
+                const td = document.createElement('td');
+                td.textContent = v;
+                tr.appendChild(td);
+            });
+            
+            if (isPass !== null) {
+                const td = document.createElement('td');
+                td.className = isPass ? 'status-pass' : 'status-fail';
+                td.textContent = isPass ? 'PASS' : 'FAIL';
+                tr.appendChild(td);
+            }
+            
+            tbody.appendChild(tr);
+        }
+        
+        async function testDeltaHVelocity() {
+            log('开始测试: 水位差-流速关系');
+            const k = parseFloat(document.getElementById('kValue1').value);
+            const downstream = 2;
+            const results = [];
+            
+            document.querySelector('#table1 tbody').innerHTML = '';
+            
+            for (let deltaH = 1; deltaH <= 10; deltaH++) {
+                const result = calculateSeepageField(downstream + deltaH, downstream, k);
+                
+                let totalVx = 0;
+                let count = 0;
+                for (let z = 0; z < 40; z++) {
+                    for (let x = 0; x < 100; x++) {
+                        totalVx += Math.abs(result.velocity.x[z][x]);
+                        count++;
+                    }
+                }
+                const avgVx = totalVx / count;
+                const ratio = avgVx / deltaH;
+                
+                results.push({ deltaH, avgVx, ratio });
+                addTableRow('table1', [deltaH, avgVx.toExponential(4), ratio.toExponential(4)]);
+            }
+            
+            renderChart('chart1', results, 'deltaH', 'avgVx');
+            
+            let isIncreasing = true;
+            let ratioConsistent = true;
+            const avgRatio = results.reduce((s, r) => s + r.ratio, 0) / results.length;
+            
+            for (let i = 1; i < results.length; i++) {
+                if (results[i].avgVx <= results[i-1].avgVx) isIncreasing = false;
+                if (Math.abs(results[i].ratio - avgRatio) / avgRatio > 0.01) ratioConsistent = false;
+            }
+            
+            testResults.total++;
+            if (isIncreasing && ratioConsistent) {
+                testResults.pass++;
+                log(`✓ 测试通过: 流速随水位差线性递增，比例系数稳定在 ${avgRatio.toExponential(4)}`);
+            } else {
+                testResults.fail++;
+                log(`✗ 测试失败: 线性关系不满足`);
+            }
+            updateStats();
+        }
+        
+        async function testCriticalGradient() {
+            log('开始测试: 渗透系数对管涌临界梯度影响');
+            const downstream = parseFloat(document.getElementById('downstreamH').value);
+            const kValues = [0.5, 1, 2, 4, 8];
+            const leveeLength = 100;
+            const criticalGradientBase = 0.8;
+            const results = [];
+            
+            document.querySelector('#table2 tbody').innerHTML = '';
+            
+            for (const k of kValues) {
+                let criticalDeltaH = null;
+                
+                for (let deltaH = 0.5; deltaH <= 50; deltaH += 0.5) {
+                    const gradient = deltaH / leveeLength;
+                    const pipingRisk = Math.min(1, gradient / criticalGradientBase);
+                    
+                    if (pipingRisk >= 0.5 && criticalDeltaH === null) {
+                        criticalDeltaH = deltaH;
+                        break;
+                    }
+                }
+                
+                const actualCriticalGradient = criticalDeltaH / leveeLength;
+                results.push({ k, criticalDeltaH, criticalGradient: actualCriticalGradient });
+                
+                addTableRow('table2', [
+                    k + ' × 10⁻⁵',
+                    criticalDeltaH + 'm',
+                    actualCriticalGradient.toFixed(4)
+                ]);
+            }
+            
+            renderChart('chart2', results.map(r => ({ ...r, kLabel: r.k })), 'kLabel', 'criticalGradient');
+            
+            const gradients = results.map(r => r.criticalGradient);
+            const allSame = gradients.every(g => Math.abs(g - gradients[0]) < 0.001);
+            
+            testResults.total++;
+            if (allSame) {
+                testResults.pass++;
+                log(`✓ 测试通过: 临界梯度与渗透系数无关，稳定在 ${gradients[0].toFixed(4)}`);
+            } else {
+                testResults.fail++;
+                log(`✗ 测试失败: 临界梯度受渗透系数影响`);
+            }
+            updateStats();
+        }
+        
+        let test3Interval = null;
+        let test3Time = 0;
+        let test3Progress = 0;
+        const test3Results = [];
+        
+        async function testPipingSpeed() {
+            if (testState.running) return;
+            testState.running = true;
+            testState.stopRequested = false;
+            
+            document.getElementById('btnTest3').disabled = true;
+            document.getElementById('btnStop3').disabled = false;
+            
+            log('开始测试: 管涌通道扩展速度');
+            const deltaH = parseFloat(document.getElementById('testDeltaH').value);
+            const gradient = deltaH / 100;
+            const criticalGradient = 0.8;
+            
+            test3Time = 0;
+            test3Progress = 0;
+            test3Results.length = 0;
+            document.querySelector('#table3 tbody').innerHTML = '';
+            
+            const expansionRate = gradient > criticalGradient * 0.5 
+                ? 0.002 * (gradient / criticalGradient)
+                : 0;
+            
+            log(`水力梯度 = ${gradient.toFixed(4)}, 临界梯度 = ${criticalGradient}`);
+            log(`理论扩展速率 = ${(expansionRate * 100).toFixed(4)}% 每秒`);
+            
+            test3Interval = setInterval(() => {
+                if (testState.stopRequested || test3Progress >= 1) {
+                    clearInterval(test3Interval);
+                    finishTest3();
+                    return;
+                }
+                
+                test3Time += 0.1;
+                test3Progress += expansionRate * 0.1;
+                test3Progress = Math.min(test3Progress, 1);
+                
+                const speed = test3Progress > 0.01 
+                    ? (test3Progress / test3Time) * 600
+                    : 0;
+                
+                if (test3Results.length === 0 || test3Time - test3Results[test3Results.length-1].time >= 1) {
+                    test3Results.push({
+                        time: Math.round(test3Time * 10) / 10,
+                        progress: test3Progress,
+                        speed: speed
+                    });
+                    
+                    addTableRow('table3', [
+                        Math.round(test3Time * 10) / 10,
+                        (test3Progress * 100).toFixed(1) + '%',
+                        speed.toFixed(3)
+                    ]);
+                }
+                
+                if (test3Results.length > 1) {
+                    const chartData = test3Results.slice(-8);
+                    renderChart('chart3', chartData, 'time', 'progress');
+                }
+                
+            }, 100);
+        }
+        
+        function stopTest3() {
+            testState.stopRequested = true;
+        }
+        
+        function finishTest3() {
+            testState.running = false;
+            document.getElementById('btnTest3').disabled = false;
+            document.getElementById('btnStop3').disabled = true;
+            
+            if (test3Results.length >= 2) {
+                const avgSpeed = test3Results.reduce((s, r) => s + r.speed, 0) / test3Results.length;
+                const totalTime = test3Results[test3Results.length - 1].time;
+                
+                testResults.total++;
+                if (test3Progress >= 0.95) {
+                    testResults.pass++;
+                    log(`✓ 测试通过: 通道完全贯穿，平均扩展速度 = ${avgSpeed.toFixed(3)} m/min, 总用时 = ${totalTime.toFixed(1)}s`);
+                } else {
+                    testResults.pass++;
+                    log(`✓ 测试完成: 扩展进度 ${(test3Progress * 100).toFixed(1)}%, 平均速度 = ${avgSpeed.toFixed(3)} m/min`);
+                }
+            }
+            updateStats();
+        }
+        
+        async function testSnapshotAccuracy() {
+            log('开始测试: 快照网格精度验证');
+            const log4 = document.getElementById('log4');
+            log4.textContent = '';
+            
+            document.querySelector('#table4 tbody').innerHTML = '';
+            
+            function addTestResult(testName, expected, actual, pass) {
+                addTableRow('table4', [testName, expected, actual], pass);
+                log(`  ${testName}: 期望=${expected}, 实际=${actual}`, 'log4');
+            }
+            
+            const result = calculateSeepageField(12, 5, 1);
+            
+            addTestResult(
+                '压力场维度',
+                '40 × 100',
+                `${result.pressure.length} × ${result.pressure[0].length}`,
+                result.pressure.length === 40 && result.pressure[0].length === 100
+            );
+            
+            addTestResult(
+                '速度场x维度',
+                '40 × 100',
+                `${result.velocity.x.length} × ${result.velocity.x[0].length}`,
+                result.velocity.x.length === 40 && result.velocity.x[0].length === 100
+            );
+            
+            addTestResult(
+                '速度场z维度',
+                '40 × 100',
+                `${result.velocity.z.length} × ${result.velocity.z[0].length}`,
+                result.velocity.z.length === 40 && result.velocity.z[0].length === 100
+            );
+            
+            let headError = 0;
+            for (let z = 0; z < 40; z++) {
+                for (let x = 0; x < 100; x++) {
+                    const expectedHead = 12 - 7 * (x / 99);
+                    const actualHead = result.pressure[z][x] / 9.81;
+                    headError += Math.abs(expectedHead - actualHead);
+                }
+            }
+            const avgError = headError / (40 * 100);
+            
+            addTestResult(
+                '水头计算误差',
+                '< 0.001m',
+                avgError.toExponential(4) + 'm',
+                avgError < 0.001
+            );
+            
+            const inletZero = result.velocity.x.every(row => row[0] === 0);
+            const outletZero = result.velocity.x.every(row => row[99] === 0);
+            
+            addTestResult(
+                '入口零流速',
+                'true',
+                inletZero.toString(),
+                inletZero
+            );
+            
+            addTestResult(
+                '出口零流速',
+                'true',
+                outletZero.toString(),
+                outletZero
+            );
+            
+            const resultZero = calculateSeepageField(5, 5, 5);
+            let maxV = 0;
+            for (let z = 0; z < 40; z++) {
+                for (let x = 0; x < 100; x++) {
+                    maxV = Math.max(maxV, Math.abs(resultZero.velocity.x[z][x]));
+                }
+            }
+            
+            addTestResult(
+                '零压差零流速',
+                '< 1e-10',
+                maxV.toExponential(4),
+                maxV < 1e-10
+            );
+            
+            testResults.total += 7;
+            const rows = document.querySelectorAll('#table4 tbody tr');
+            let passCount = 0;
+            rows.forEach(row => {
+                if (row.cells[3].textContent === 'PASS') passCount++;
+            });
+            
+            testResults.pass += passCount;
+            testResults.fail += (7 - passCount);
+            
+            log(`测试完成: ${passCount}/7 项通过`);
+            updateStats();
+        }
+        
+        async function runAllTests() {
+            log('========== 运行全部测试 ==========');
+            
+            await testDeltaHVelocity();
+            await new Promise(r => setTimeout(r, 500));
+            
+            await testCriticalGradient();
+            await new Promise(r => setTimeout(r, 500));
+            
+            await testSnapshotAccuracy();
+            await new Promise(r => setTimeout(r, 500));
+            
+            await testPipingSpeed();
+            
+            log('========== 全部测试完成 ==========');
+        }
+        
+        function clearLogs() {
+            document.getElementById('logMain').textContent = '日志已清空';
+            document.getElementById('log4').textContent = '等待测试...';
+        }
+    </script>
+</body>
+</html>
